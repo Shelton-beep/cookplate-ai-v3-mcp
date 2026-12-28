@@ -1,0 +1,33 @@
+# Original culinary templates, not clinically reviewed recipes.
+# Each group is an alternative list; all groups must match distinct stock items.
+TEMPLATES = [
+('eggs','Breakfast','Scrambled eggs', ['egg'], 'Microwave'),
+('waffles','Breakfast','Waffles and yogurt',['waffle','yogurt'],'Air fryer'),
+('waffles-fruit','Breakfast','Waffles and fruit',['waffle','fruit'],'Air fryer'),
+('oats','Breakfast','Oatmeal and fruit',['oat','fruit'],'Microwave'),
+('yogurt','Breakfast','Yogurt and fruit',['yogurt','fruit'],'No cook'),
+('hash','Breakfast','Hashbrowns and eggs',['hashbrown','egg'],'Air fryer'),
+('sandwich','Breakfast','Breakfast sandwich',['breakfast sandwich'],'Microwave'),
+('pancakes','Breakfast','Pancakes and fruit',['pancake','fruit'],'Microwave'),
+('cereal','Breakfast','Cereal and milk',['cereal','milk'],'No cook'),
+('toast','Breakfast','Eggs and toast',['egg','bread'],'Stovetop'),
+('yogurt-snack','Snack','Yogurt',['yogurt'],'No cook'),
+('fruit-snack','Snack','Fruit',['fruit'],'No cook'),
+('cheese-snack','Snack','Cheese and crackers',['cheese','cracker'],'No cook'),
+('nuts-snack','Snack','Nuts and fruit',['nut','fruit'],'No cook'),
+('fruit-yogurt','Snack','Fruit and yogurt',['fruit','yogurt'],'No cook'),
+('nuts','Snack','Nuts',['nut'],'No cook'),
+('chicken-rice','Main','Chicken with rice and vegetables',['chicken','rice','vegetable'],'Microwave'),
+('chicken-veg','Main','Chicken and vegetables',['chicken','vegetable'],'Air fryer'),
+('beef-veg','Main','Beef and vegetables',['beef','vegetable'],'Stovetop'),
+('fish-veg','Main','Fish and vegetables',['fish','vegetable'],'Air fryer'),
+('beans-rice','Main','Beans and rice',['bean','rice'],'Microwave'),
+('beans-veg','Main','Beans and vegetables',['bean','vegetable'],'Microwave'),
+('pasta','Main','Pasta with vegetables',['pasta','vegetable'],'Stovetop'),
+('frozen-main','Main','Prepared main dish',['prepared main'],'Microwave'),
+('soup','Main','Soup',['soup'],'Microwave'),
+('tuna','Main','Tuna sandwich',['tuna','bread'],'No cook'),
+('egg-sandwich','Main','Egg sandwich',['egg','bread'],'Stovetop'),
+('chicken-fries','Main','Chicken and fries',['chicken','fries'],'Air fryer'),
+]
+ALIASES={'fruit':r'apples?|oranges?|bananas?|berries|blueberries|strawberries|grapes|pears?|fruit', 'vegetable':r'vegetables?|broccoli|carrots?|green beans|peas|spinach|cauliflower', 'egg':r'eggs?', 'hashbrown':r'hash\s*browns?', 'oat':r'oats?|oatmeal', 'waffle':r'waffles?', 'pancake':r'pancakes?', 'nut':r'nuts?|almonds?|peanuts?|walnuts?', 'cracker':r'crackers?', 'bean':r'beans?|chili|chilli', 'fish':r'fish|salmon|cod|tilapia', 'pasta':r'pasta|noodles?|spaghetti', 'prepared main':r'frozen (?:meal|dinner)|lasagna|pizza|beef and broccoli|chicken and rice', 'yogurt':r'yogurt|yoghurt'}
