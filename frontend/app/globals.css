@@ -1,0 +1,2 @@
+@import 'tailwindcss';
+:root { color-scheme:light; } body { background:#f6f8f3;color:#192c22;font-family:Arial,sans-serif; } button:not(:disabled){cursor:pointer} button:disabled{opacity:.5} input,textarea,select{outline-offset:3px} :focus-visible{outline:2px solid #15803d;outline-offset:3px}
