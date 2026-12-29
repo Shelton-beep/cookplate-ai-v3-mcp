@@ -7,7 +7,8 @@ from app.main import plan, status
 from app.schemas.inventory import Request
 
 
-def test_duplicate_and_refresh_share_one_run():
+def test_duplicate_and_refresh_share_one_run(monkeypatch):
+    monkeypatch.setattr("app.main.auth.member", AsyncMock())
     async def check():
         release = asyncio.Event()
         started = asyncio.Event()
@@ -23,10 +24,10 @@ def test_duplicate_and_refresh_share_one_run():
                             appliance='Microwave', safety='Allow to cool.')
                 yield {'grocery_agent': {'plan': dict(days=[dict(day='Monday', meals=[meal])])}}
 
-        db = SimpleNamespace(replace_inventory=AsyncMock(return_value=[dict(available=True)]),
+        db = SimpleNamespace(space="test", replace_inventory=AsyncMock(return_value=[dict(available=True)]),
                              save=AsyncMock())
         state = SimpleNamespace(db=db, graph=Graph(), job=None)
-        request = SimpleNamespace(app=SimpleNamespace(state=state))
+        request = SimpleNamespace(state=SimpleNamespace(kitchen=state))
         body = Request(servings=1, foods=[dict(name='Oats', quantity='1')])
         first = json.loads((await plan(body, request, True)).body)
         await asyncio.wait_for(started.wait(), 2)
@@ -53,9 +54,9 @@ def test_duplicate_and_refresh_share_one_run():
 
 def test_failure_releases_job_without_exposing_details():
     async def check():
-        db = SimpleNamespace(replace_inventory=AsyncMock(side_effect=RuntimeError('private')))
+        db = SimpleNamespace(space="test", replace_inventory=AsyncMock(side_effect=RuntimeError('private')))
         state = SimpleNamespace(db=db, job=None)
-        request = SimpleNamespace(app=SimpleNamespace(state=state))
+        request = SimpleNamespace(state=SimpleNamespace(kitchen=state))
         body = Request(servings=1, foods=[dict(name='Oats', quantity='1')])
         for _ in range(2):
             await plan(body, request, True)

@@ -24,7 +24,7 @@ def test_refresh_reconnects_and_restores_saved_meal():
 
     db = DB()
     db.pool = SimpleNamespace(connection=connection)
-    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(db=db)))
+    request = SimpleNamespace(state=SimpleNamespace(kitchen=SimpleNamespace(db=db)))
     restored = asyncio.run(latest(request))
     assert restored['id'] == 'saved'
     assert restored['days'][0]['meals'][0]['name'] == 'Oats'
@@ -40,3 +40,18 @@ def test_interrupted_save_reuses_plan_key():
     for call in db.execute.await_args_list:
         assert 'ON CONFLICT(id) DO NOTHING' in call.args[0]
         assert call.args[1][0] == 'same-key'
+
+
+def test_checkpoint_recovery_preserves_temperatures_without_merging_digits():
+    from app.services.caregiver import prepare_plan
+    meal = dict(name='Example', appliance='Microwave', minutes=3, ingredients=['Rice'],
+                slot='Lunch', steps=['165\x00b0F/74\x00b0C'], safety='165\x00b0F (74\x00b0C)')
+    bad = dict(meal,slot='Dinner',steps=['Cook for 1\x005 minutes'])
+    plan = dict(days=[dict(day='Monday', meals=[meal,bad])],groceries=['Rice','a\x00b'])
+    fixed = prepare_plan(plan)
+    lunch, dinner = fixed['days'][0]['meals']
+    assert lunch['steps']==['165°F/74°C']
+    assert lunch['safety']=='165°F (74°C)'
+    assert dinner['status']=='unplanned'
+    assert fixed['groceries']==['Rice']
+    assert prepare_plan(fixed)==fixed

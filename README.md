@@ -8,7 +8,13 @@ An inventory-grounded, multi-agent meal planning research prototype for Adult Fa
 
 ![Version](https://img.shields.io/badge/version-3.0.0-blue) ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB) ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![LangGraph](https://img.shields.io/badge/orchestration-LangGraph-16803c) ![MCP](https://img.shields.io/badge/MCP-v1-purple) ![Database](https://img.shields.io/badge/database-Neon%20PostgreSQL-00a86b) ![Status](https://img.shields.io/badge/status-research%20prototype-orange)
 
-> **Important:** This is an unauthenticated, single-kitchen local prototype, not clinical software. Do not enter patient identifiers, medical records or protected health information (PHI). All meal plans require caregiver and appropriate clinical review before use. Never skip required meals because a slot is unplanned.
+> **Important:** CookPlate supports personal and shared kitchens. It has no clinical certification. Do not enter patient identifiers, medical records or protected health information (PHI). All meal plans require caregiver and appropriate clinical review before use. Never skip required meals because a slot is unplanned.
+
+## Getting started with kitchens
+
+After [starting the app](http://localhost:3000), choose **Try the demo** to explore a sample week without registering. For your own data, [create a passkey and choose a kitchen](#accounts-and-kitchens). Personal kitchens are private. Organization members share inventory, plans and meal feedback within their selected kitchen.
+
+**Upgrading an existing installation?** Follow [the transfer instructions](#bringing-back-an-existing-kitchen) before adding inventory to your new account. Older records stay hidden until an operator assigns them.
 
 ## Using the caregiver workspace
 
@@ -17,7 +23,9 @@ An inventory-grounded, multi-agent meal planning research prototype for Adult Fa
 - **Meal plan** shows live progress during planning. Refreshing the page reconnects to the active job. Select a day and open a recipe to review ingredients, cooking steps and safety guidance.
 - **Groceries** lets you search and check off suggestions across pages. Checkmarks last for the current session. Add purchased food to Inventory before generating another plan.
 
-The planner uses 66 recipe templates and checks the assembled week for unused foods. It can request another review of overlooked ingredients. Some items may remain unused when preparation details are missing, dietary restrictions apply or meals cannot be paired. An open slot requires a caregiver to arrange an alternative.
+Eggs and egg dishes are reserved for breakfast. This preference uses explicit food labels and recipe text and does not establish allergen safety.
+
+The planner uses 72 recipe templates and checks the assembled week for unused foods. It can request another review of overlooked ingredients. Some items may remain unused when preparation details are missing, dietary restrictions apply or meals cannot be paired. An open slot requires a caregiver to arrange an alternative.
 
 ## Contents
 
@@ -64,7 +72,7 @@ The system targets five daily slots: breakfast, morning snack, lunch, afternoon 
 | --- | --- |
 | Grocery recognition | Vision model; caregiver confirmation required |
 | Persistent inventory | Neon PostgreSQL; quantities optional, availability tracked |
-| Recipe grounding | 66 original culinary templates, semantic ranking and exact role binding |
+| Recipe grounding | 72 original culinary templates, semantic ranking and exact role binding |
 | Multi-agent workflow | LangGraph nodes with three concurrent category workers |
 | Structured generation | Pydantic schemas and LangChain structured outputs |
 | Review and correction | Deterministic checks, independent LLM review, two regular rounds and one optional inventory pass |
@@ -124,8 +132,8 @@ The three category workers are concurrent coroutines inside the recipe node, not
 
 - A unique plan ID is used as the LangGraph thread ID.
 - Retrieval loads recipe candidates and preference memory concurrently through MCP.
-- Each category worker receives up to 12 candidates per regular round. Batch selection favors foods not already covered. The chef is asked to return a recipe or a skip code per candidate. Missing answers are recorded as unreported, separately from explicit skips and provider failures.
-- After scheduling, the coverage agent compares scheduled ingredient IDs against available inventory. With time remaining, one extra pass requests up to six targeted candidates per category. All new recipes pass the same validators and independent review. The previous schedule wins unless the revision fills more slots or covers more items at equal slot count. Explicit chef skips are excluded from retries. Coverage is a preference, not a guarantee that every product can be safely used.
+- Each category worker receives up to 12 candidates per regular round in concurrent batches of up to six. Only unanswered keys get one smaller retry within the same 100-second worker deadline. Explicit skips are preserved. Flattened recipe fields still require full validation. Batch selection favors foods not already covered. The chef is asked to return a recipe or a skip code per candidate. Missing answers are recorded as unreported, separately from explicit skips and provider failures.
+- After scheduling, the coverage agent compares scheduled ingredient IDs against available inventory. With time remaining, one extra pass requests up to eight candidates for categories with open slots, even when all inventory items were used, or six for other categories with unused foods. All new recipes pass the same validators and independent review. The previous schedule wins unless the revision fills more slots or covers more items at equal slot count. Explicit chef skips are excluded from retries. Coverage is a preference, not a guarantee that every product can be safely used.
 - Deterministic checks enforce candidate identity, exact ingredient-ID sets, nonempty amounts, expected category and existing meal/dietary validators.
 - An independent LLM reviewer evaluates candidates in batches of up to eight. Missing or negative verdicts do not qualify a candidate for scheduling.
 - Accepted candidates survive revision. The graph may perform a second generation/review round when a category has fewer distinct approved names than weekly slots and unused or rejected candidates remain. Previously unseen candidates take priority.
@@ -197,7 +205,7 @@ This is preference adaptation, not model retraining. Historical plans are stored
 
 Retrieval checks up to 30 recent saved plans for draft mains matching a current template and the exact available ingredient names. Matching recipes are rebound to current inventory and must pass validation and independent review for the requested servings and dietary restrictions before scheduling.
 
-The scheduler selects breakfast and jointly chooses each day's snack and main pairs. It prioritizes coverage and caregiver preferences, avoids within-day duplicates, balances meal use and tracks unordered pairs across the week. Swapping lunch and dinner does not count as a new pairing. It also considers yesterday's meals, template and ingredient use, and slot rotation. Before scheduling, lunch and dinner pairs are checked for shared inventory foods, recognized proteins, dish names and common sides such as potatoes, rice or peas. The second recipe round prioritizes complementary mains. Snack selection prefers different ingredients from breakfast and the other snack when available. Protein matching uses ingredient names, meal names and catalog roles. If a saved dinner conflicts with lunch, the displayed dinner needs an alternative. The weekly stovetop cap is five meals. Limited approved choices can still require repeats.
+The scheduler selects breakfast and jointly chooses each day's snack and main pairs. It prioritizes coverage and caregiver preferences, avoids within-day duplicates, balances meal use and tracks unordered pairs across the week. Swapping lunch and dinner does not count as a new pairing. It also considers yesterday's meals, template and ingredient use, and slot rotation. Before scheduling, lunch and dinner pairs are checked for shared inventory foods, recognized proteins, dish names and common sides such as potatoes, rice or peas. The second recipe round prioritizes complementary mains. Snack selection prefers different ingredients from breakfast and the other snack when available. Protein matching uses ingredient names, meal names and catalog roles. If a saved dinner conflicts with lunch, the displayed dinner needs an alternative. Both lunch and dinner exclude the previous day’s main dishes, recognized proteins, sides and shared inventory foods. The planner computes how many slots can be filled across the remaining week before scoring variety. It can repeat approved meals after a day off and looks for two alternating pairs during recipe selection. The same exclusion applies when displaying saved plans. The weekly stovetop cap is five meals. Limited approved choices can still require repeats.
 
 This is a greedy heuristic, not a global constraint solver. It does not guarantee five unique breakfasts, nutritional balance, adequate inventory quantities or all 35 slots. Repetition is permitted when the candidate pool is small. Lunch and dinner share the main-meal pool; both snacks share the snack pool.
 
@@ -333,31 +341,35 @@ Base URL: `http://127.0.0.1:8000`. JSON requests use `Content-Type: application/
 | GET | `/plans/latest` | Latest plan matching available inventory, or `null` |
 | POST | `/feedback` | Upsert a like/dislike for an existing draft meal |
 
-### Example requests
+### Accounts and kitchens
+
+Open http://localhost:3000 in a passkey-capable browser. Choose **Try the demo** for an interactive sample week. Demo changes stay in the browser and the demo has no access to private kitchens or AI generation.
+
+Register a handle with a passkey to get a private kitchen. In **Account & team**, add a backup passkey on a second device within ten minutes of signing in. Losing every passkey can permanently lock you out. There is no email reset. Sessions expire after 30 minutes of inactivity or 12 hours total.
+
+Create an organization to become its owner. Each member registers their own account and shares their account ID privately. Verify their identity independently before sending an invitation. Handles and organization names are self-selected. The recipient can accept or decline in **Account & team** within 48 hours. Use the kitchen switcher to change context.
+
+- Viewers can read the shared kitchen.
+- Caregivers can also edit inventory, scan, plan and give feedback.
+- Admins can also manage caregivers and viewers.
+- Owners can also manage admins.
+
+Kitchen API requests require a session cookie and `?space=<workspace UUID>`. The browser proxy forwards same-origin writes with `X-CookPlate: 1`. Use the signed-in UI for writes. Missing sessions return 401 and insufficient permissions return 403.
+
+### Bringing back an existing kitchen
+
+Startup adds access tables and workspace columns. Older inventory and plans remain unassigned and hidden until a trusted database operator assigns them. Feedback follows its plan. Back up the database and verify that all unassigned records belong to one kitchen. Register the intended owner and keep their personal kitchen empty until the transfer completes. From the backend directory, replace both placeholders and review the counts before confirming.
 
 ```bash
-curl -X PUT http://127.0.0.1:8000/inventory \
-  -H 'Content-Type: application/json' \
-  -d '{"foods":[{"name":"Eggs","quantity":""},{"name":"Greek yogurt","quantity":"unknown"},{"name":"Oranges","quantity":"available"}]}'
+uv run python -m app.assign_legacy ACCOUNT_UUID HANDLE
+uv run python -m app.assign_legacy ACCOUNT_UUID HANDLE --confirm
 ```
 
-```bash
-curl -X POST http://127.0.0.1:8000/plan \
-  -H 'Content-Type: application/json' \
-  -d '{"foods":[{"name":"Eggs","quantity":""},{"name":"Greek yogurt","quantity":""},{"name":"Oranges","quantity":""}],"servings":2,"restrictions":"Prefer conventional American meals; avoid added sugar"}'
-```
-
-The `quantity` field is a required string in the current API schema but its value may be empty. Planning requires 1–100 foods, 1–12 servings and at most 1,000 characters of restrictions. This example inventory is intentionally small and may not support every meal category.
+The `quantity` field is a required string in the current API schema but its value may be empty. Planning requires 1–100 foods, 1–12 servings and at most 1,000 characters of restrictions.
 
 Both new and saved plans return `id` for feedback, `status`, `days` and `groceries`. A complete week has 35 meals. A partial week marks missing meals as `unplanned` so caregivers can arrange alternatives. A failed plan returns empty lists. Recipe instructions and safety guidance remain visible. Retrieval details and review counts stay in backend logs.
 
-GitHub Actions runs backend tests and a production frontend build on pull requests to main and after merges. These checks require no live database or model credentials.
-
-```bash
-curl -X POST http://127.0.0.1:8000/feedback \
-  -H 'Content-Type: application/json' \
-  -d '{"plan_id":"REPLACE_WITH_PLAN_ID","meal_name":"REPLACE_WITH_EXACT_DRAFT_MEAL_NAME","liked":true}'
-```
+GitHub Actions runs backend tests and a production frontend build on pull requests to main and after merges. The backend job starts disposable PostgreSQL 16 to test workspace boundaries, role enforcement and legacy transfers. CI requires no Neon or model credentials.
 
 Common errors: 400 invalid scan; 404 unknown feedback meal; 423 inventory locked during planning; 413 oversized image; 422 invalid input or no available stock; 502 planning/provider failure; 504 planning deadline exceeded. The frontend proxy can return 503 if the backend is unreachable or times out.
 
@@ -456,13 +468,15 @@ The chat model timeout is 85 seconds with no SDK retries configured; graph-level
 
 ## Security and limitations
 
-- Keep both servers on localhost. There is no authentication, authorization or tenant isolation.
+- For deployment set `COOKPLATE_ORIGIN` to the same exact HTTPS origin on both services before building and running, without a trailing slash. Passkeys are domain-bound. Keep FastAPI private behind Next.js. Use one API worker while job state is in memory.
+- Rate-limit public traffic per client at a trusted edge, especially registration and AI routes. Registration is open. Protect session cookies from logs and caches. Review access audit events and restrict database privileges.
+- To exercise the integration test, set `COOKPLATE_TEST_DSN` to a disposable local PostgreSQL database with schema creation privileges and run `uv run pytest` from backend. The test uses a temporary schema.
 - Do not enter PHI, resident identifiers or actual clinical records. Inventory images and planning inputs may be sent to the configured model provider; checkpoints and plans persist in Neon.
 - Protect credentials, database access and logs. Add appropriate ignore rules before publishing source; never commit `.env`, `.venv`, `node_modules` or generated build directories.
 - Prompt instructions and keyword checks are imperfect defenses against prompt injection, ambiguous food names and invented free-text ingredients.
 - No verified nutrient database, macro calculation, allergy certification, texture validation or clinical approval workflow exists. The LLM reviewer is fallible.
 - Package directions, actual stock, safe temperatures, portion sizes and individual dietary requirements must be verified by caregivers and the care team.
-- The 66 templates are not a comprehensive recipe corpus. Role aliases can match ambiguous products, and template appliance hints are not authoritative manufacturer instructions.
+- The 72 templates are not a comprehensive recipe corpus. Role aliases can match ambiguous products, and template appliance hints are not authoritative manufacturer instructions.
 - No durable job queue, automatic checkpoint resume, production migration strategy, audit policy, retention/deletion workflow or distributed lock is implemented.
 - No license file is included in the supplied source; select an appropriate license before public distribution.
 
@@ -473,7 +487,7 @@ The chat model timeout is 85 seconds with no SDK retries configured; graph-level
 | V3 hardening | Live integration tests, structured tracing, dependency locks, catalog coverage and regression evaluation |
 | Recipe intelligence | Reviewed recipe corpus, nutrition sources, stronger product classification and hybrid retrieval |
 | Scheduling | Constraint optimization, cross-week diversity, batch cooking and explicit caregiver preferences |
-| Secure multi-home platform | Authentication, tenant isolation, migrations, audit logs and data governance |
+| Secure multi-home platform | Independent authorization review, managed migrations, audit retention and data governance |
 | Resident-aware planning | Clinician-approved dietary requirements, shared meal planning and human approval gates |
 | Dynamic adaptation | Care-team-approved responses to observations; no autonomous medical decisions |
 | Kitchen integration | Controlled smart appliance/MCP integrations with human confirmation and physical safety controls |

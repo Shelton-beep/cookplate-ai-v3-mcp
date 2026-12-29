@@ -21,7 +21,7 @@ export function Inventory({ k }: { k: Kitchen }) {
     );
   }
   return (
-    <fieldset disabled={!!k.busy} className="split">
+    <fieldset disabled={!!k.busy||k.readOnly} className="split">
       <Panel>
         <div className="bar">
           <h2>

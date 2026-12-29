@@ -1,3 +1,5 @@
+import { sampleFoods, samplePlan } from "./demo";
+import type { Space } from "@/components/Access";
 import { useEffect, useState, useRef } from "react";
 export type Tab = "Home" | "Inventory" | "Scan" | "Meal plan" | "Groceries";
 export type Food = { name: string; quantity: string };
@@ -17,10 +19,33 @@ export type Plan = {
   groceries: string[];
   status: "complete" | "partial" | "failed";
 };
-async function loadSaved<T>(path: string, signal: AbortSignal): Promise<T> {
+function url(path: string, space: string) {
+  return (
+    "/api/" +
+    path +
+    (path.includes("?") ? "&" : "?") +
+    "space=" +
+    encodeURIComponent(space)
+  );
+}
+async function kitchenFetch(space: string, path: string, init: RequestInit) {
+  if (space === "demo") throw Error();
+  const response = await fetch(url(path, space), {
+    ...init,
+    headers: { ...init.headers, "X-CookPlate": "1" },
+  });
+  if ([401, 403].includes(response.status))
+    window.dispatchEvent(new Event("cookplate-access"));
+  return response;
+}
+async function loadSaved<T>(
+  path: string,
+  signal: AbortSignal,
+  space: string,
+): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
-      const response = await fetch("/api/" + path, {
+      const response = await kitchenFetch(space, path, {
         signal,
         cache: "no-store",
       });
@@ -33,7 +58,10 @@ async function loadSaved<T>(path: string, signal: AbortSignal): Promise<T> {
   }
 }
 
-export function useKitchen() {
+export function useKitchen(workspace: Space) {
+  const space = workspace.id,
+    demo = space === "demo",
+    readOnly = workspace.role === "viewer";
   const [tab, setTab] = useState<Tab>("Home"),
     [foods, setFoods] = useState<Food[]>([]),
     [plan, setPlan] = useState<Plan | null>(null),
@@ -77,7 +105,7 @@ export function useKitchen() {
     if (!job) return;
     const controller = new AbortController();
     const query = "?job=" + encodeURIComponent(job.job);
-    const stream = new EventSource("/api/plan/events" + query);
+    const stream = new EventSource(url("plan/events" + query, space));
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     function stop() {
@@ -117,7 +145,11 @@ export function useKitchen() {
       if (stopped) return;
       try {
         receive(
-          await loadSaved<Progress>("plan/status" + query, controller.signal),
+          await loadSaved<Progress>(
+            "plan/status" + query,
+            controller.signal,
+            space,
+          ),
         );
       } catch {
         if (!stopped) setReconnecting(true);
@@ -161,15 +193,29 @@ export function useKitchen() {
     const controller = new AbortController();
     const { signal } = controller;
     async function load() {
+      if (demo) {
+        previousFoods.current = sampleFoods;
+        setFoods(sampleFoods);
+        showPlan(samplePlan);
+        setReady(true);
+        setLoading(false);
+        return;
+      }
       setLoading(true);
       setRestoreError("");
-      const active = await loadSaved<Progress>("plan/status", signal).catch(
-        () => null,
-      );
+      const active = await loadSaved<Progress>(
+        "plan/status",
+        signal,
+        space,
+      ).catch(() => null);
       if (signal.aborted) return;
       const [inventory, saved] = await Promise.allSettled([
-        loadSaved<(Food & { available: boolean })[]>("inventory", signal),
-        loadSaved<Plan | null>("plans/latest", signal),
+        loadSaved<(Food & { available: boolean })[]>(
+          "inventory",
+          signal,
+          space,
+        ),
+        loadSaved<Plan | null>("plans/latest", signal, space),
       ]);
       if (signal.aborted) return;
       if (inventory.status === "fulfilled") {
@@ -200,7 +246,7 @@ export function useKitchen() {
     setBusy("Saving inventory…");
     setError("");
     try {
-      const r = await fetch("/api/inventory", {
+      const r = await kitchenFetch(space, "inventory", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ foods }),
@@ -240,7 +286,11 @@ export function useKitchen() {
     previousFoods.current = foods;
   }, [foods, ready]);
   async function call(path: string, body: BodyInit, headers?: HeadersInit) {
-    const r = await fetch("/api/" + path, { method: "POST", body, headers });
+    const r = await kitchenFetch(space, path, {
+      method: "POST",
+      body,
+      headers,
+    });
     if (!r.ok) throw r.status;
     return r.json();
   }
@@ -301,6 +351,8 @@ export function useKitchen() {
     window.scrollTo(0, 0);
   }
   return {
+    readOnly,
+    demo,
     tab,
     go,
     foods,
