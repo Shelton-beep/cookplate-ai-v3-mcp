@@ -2,6 +2,7 @@
 import logging
 import re
 
+from app.agents.variety import main_components
 from app.schemas.meal_plan import DAYS, SLOTS, Meal
 from app.services.recipe_generator import unplanned
 
@@ -23,6 +24,7 @@ def caregiver_plan(plan, key):
     for day in DAYS:
         entries = {m['slot']: m for m in calendar.get(day, [])}
         meals = []
+        lunch_parts = set()
         for slot in SLOTS:
             entry = entries.get(slot)
             meal = unplanned(slot)
@@ -35,6 +37,14 @@ def caregiver_plan(plan, key):
                                 (candidate.source_id and "-" in candidate.source_id and candidate.source_id in line)
                                 for line in content)):
                         raise ValueError('Incomplete or internal recipe content')
+                    if slot in ('Lunch', 'Dinner'):
+                        labels = [line.rsplit(' — ', 1)[-1] for line in candidate.ingredients]
+                        parts = main_components(candidate.name, labels, candidate.source_id)
+                        if slot == 'Lunch':
+                            lunch_parts = parts
+                        elif not lunch_parts.isdisjoint(parts):
+                            meals.append(unplanned(slot).model_dump(exclude={'source_id'}))
+                            continue
                     meal = candidate
                     count += 1
                 except ValueError:

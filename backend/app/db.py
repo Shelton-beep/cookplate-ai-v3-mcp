@@ -1,4 +1,8 @@
+import asyncio
+import logging
 import os
+from functools import wraps
+from psycopg import OperationalError
 from pathlib import Path
 from dotenv import load_dotenv
 from psycopg_pool import AsyncConnectionPool
@@ -12,15 +16,40 @@ CREATE TABLE IF NOT EXISTS cp_recipes (id text PRIMARY KEY, category text NOT NU
 CREATE TABLE IF NOT EXISTS cp_plans (id text PRIMARY KEY, created_at timestamptz DEFAULT now(), inventory jsonb NOT NULL, plan jsonb NOT NULL);
 CREATE TABLE IF NOT EXISTS cp_feedback (plan_id text REFERENCES cp_plans(id), meal_name text NOT NULL, liked boolean NOT NULL, PRIMARY KEY(plan_id,meal_name));
 '''
+def retry_disconnect(operation):
+    """Only use for reads and idempotent writes with a stable key."""
+    @wraps(operation)
+    async def run(*args, **kwargs):
+        for attempt in range(3):
+            try:
+                return await operation(*args, **kwargs)
+            except OperationalError as exc:
+                if attempt == 2 or (exc.sqlstate and not exc.sqlstate.startswith(('08', '57P0'))):
+                    raise
+                logging.getLogger(__name__).warning('Retrying %s after %s', operation.__name__, type(exc).__name__)
+                await asyncio.sleep(0.3 * (2 ** attempt))
+    return run
+
+
+def checked_pool(url, *, checkpoints=False):
+    return AsyncConnectionPool(
+        url, open=False, min_size=0, max_size=3 if checkpoints else 5,
+        max_idle=60, timeout=10, check=AsyncConnectionPool.check_connection,
+        kwargs={'row_factory': dict_row, 'prepare_threshold': None,
+                'autocommit': checkpoints, 'connect_timeout': 8},
+    )
+
+
 class DB:
     async def open(self):
-        self.pool=AsyncConnectionPool(os.environ['DATABASE_URL'],open=False,min_size=1,max_size=5,kwargs={'row_factory':dict_row,'prepare_threshold':None})
+        self.pool = checked_pool(os.environ['DATABASE_URL'])
         await self.pool.open(wait=True)
         async with self.pool.connection() as c:
             await c.execute(SCHEMA)
             from app.data.catalog import TEMPLATES
             for key,cat,title,roles,appliance in TEMPLATES:
                 await c.execute('INSERT INTO cp_recipes(id,category,title,roles,appliance) VALUES (%s,%s,%s,%s,%s) ON CONFLICT(id) DO NOTHING',(key,cat,title,Jsonb(roles),appliance))
+    @retry_disconnect
     async def rows(self,sql,args=()):
         async with self.pool.connection() as c:
             return await (await c.execute(sql,args)).fetchall()
@@ -40,5 +69,6 @@ class DB:
         return await self.inventory()
     async def memory(self):
         return await self.rows('SELECT f.meal_name,f.liked FROM cp_feedback f JOIN cp_plans p ON p.id=f.plan_id ORDER BY p.created_at DESC LIMIT 200')
+    @retry_disconnect
     async def save(self,key,stock,plan):
         await self.execute('INSERT INTO cp_plans(id,inventory,plan) VALUES (%s,%s,%s) ON CONFLICT(id) DO NOTHING',(key,Jsonb(stock),Jsonb(plan)))

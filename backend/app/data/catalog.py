@@ -1,6 +1,45 @@
 # Original culinary templates, not clinically reviewed recipes.
 # Each group is an alternative list; all groups must match distinct stock items.
 TEMPLATES = [
+('bacon-eggs','Breakfast','Eggs with bacon',['bacon','egg'],'Stovetop'),
+('bacon-toast','Breakfast','Bacon and egg toast',['bacon','egg','bread'],'Stovetop'),
+('bacon-hash','Breakfast','Bacon with hash browns',['bacon','hashbrown'],'Air fryer'),
+('sausage-eggs','Breakfast','Breakfast sausage with eggs',['breakfast sausage','egg'],'Stovetop'),
+('sausage-hash','Breakfast','Breakfast sausage with hash browns',['breakfast sausage','hashbrown'],'Air fryer'),
+('sausage-waffles','Breakfast','Waffles with breakfast sausage',['waffle','breakfast sausage'],'Air fryer'),
+('sausage-pancakes','Breakfast','Pancakes with breakfast sausage',['pancake','breakfast sausage'],'Microwave'),
+('bacon-pancakes','Breakfast','Pancakes and bacon',['pancake','bacon'],'Microwave'),
+('noodles-egg','Main','Noodle bowl with egg',['noodle','egg'],'Stovetop'),
+('noodles-chicken','Main','Chicken noodle bowl',['noodle','chicken'],'Stovetop'),
+('noodles-beef','Main','Beef and noodles',['noodle','beef'],'Stovetop'),
+('noodles-tofu','Main','Tofu noodles with vegetables',['noodle','tofu','vegetable'],'Stovetop'),
+('noodles-tuna','Main','Tuna and noodles with vegetables',['noodle','tuna','vegetable'],'Stovetop'),
+('noodles-beans','Main','Noodles with chili beans',['noodle','bean'],'Stovetop'),
+('pasta-tuna','Main','Tuna pasta',['short pasta','tuna'],'Stovetop'),
+('pasta-chicken','Main','Chicken pasta with vegetables',['short pasta','chicken','vegetable'],'Stovetop'),
+('pasta-cheese','Main','Pasta with cheese and vegetables',['short pasta','cheese','vegetable'],'Stovetop'),
+('pasta-beef','Main','Beef pasta',['short pasta','beef'],'Stovetop'),
+('pasta-chili','Main','Chili pasta',['short pasta','bean'],'Stovetop'),
+('beef-rice','Main','Rice with beef and vegetables',['beef','rice','vegetable'],'Stovetop'),
+('beef-potato','Main','Beef with mashed potatoes',['beef','mashed potatoes'],'Stovetop'),
+('chicken-potato','Main','Chicken with mashed potatoes',['chicken','mashed potatoes'],'Microwave'),
+('bean-egg','Main','Egg and bean bowl',['egg','bean'],'Stovetop'),
+('rice-tuna','Main','Tuna and rice bowl',['tuna','rice'],'Microwave'),
+
+('chili-potato','Main','Chili beans over mashed potatoes',['bean','mashed potatoes'],'Microwave'),
+('bean-pasta','Main','Pasta with beans and vegetables',['pasta','bean','vegetable'],'Stovetop'),
+('potato-veg-egg','Main','Mashed potato bowl with eggs and vegetables',['mashed potatoes','egg','vegetable'],'Microwave'),
+('hotdog-veg','Main','Sliced hot dogs with mashed potatoes and vegetables',['hot dog','mashed potatoes','vegetable'],'Microwave'),
+('egg-noodles-veg','Main','Noodles with scrambled eggs and vegetables',['pasta','egg','vegetable'],'Stovetop'),
+('fruit-cup','Snack','Banana and orange fruit cup',['banana','orange'],'No cook'),
+('veg-snack','Snack','Fresh vegetable sticks',['snack vegetable'],'No cook'),
+('cheese-fruit','Snack','Cheese and fruit',['cheese','fruit'],'No cook'),
+('fruit-plate','Breakfast','Mixed fruit breakfast with yogurt',['banana','orange','yogurt'],'No cook'),
+('pancakes-yogurt','Breakfast','Pancakes with yogurt',['pancake','yogurt'],'Microwave'),
+('chicken-bowl','Main','Chicken and rice bowl',['chicken','rice'],'Microwave'),
+('chicken-tray','Main','Chicken with vegetables and fries',['chicken','vegetable','fries'],'Air fryer'),
+('chicken-wrap','Main','Chicken vegetable wrap',['chicken','vegetable','tortilla'],'Microwave'),
+('egg-rice','Main','Rice bowl with eggs and vegetables',['rice','egg','vegetable'],'Stovetop'),
 ('eggs','Breakfast','Scrambled eggs', ['egg'], 'Microwave'),
 ('waffles','Breakfast','Waffles and yogurt',['waffle','yogurt'],'Air fryer'),
 ('waffles-fruit','Breakfast','Waffles and fruit',['waffle','fruit'],'Air fryer'),
@@ -30,4 +69,13 @@ TEMPLATES = [
 ('egg-sandwich','Main','Egg sandwich',['egg','bread'],'Stovetop'),
 ('chicken-fries','Main','Chicken and fries',['chicken','fries'],'Air fryer'),
 ]
-ALIASES={'fruit':r'apples?|oranges?|bananas?|berries|blueberries|strawberries|grapes|pears?|fruit', 'vegetable':r'vegetables?|broccoli|carrots?|green beans|peas|spinach|cauliflower', 'egg':r'eggs?', 'hashbrown':r'hash\s*browns?', 'oat':r'oats?|oatmeal', 'waffle':r'waffles?', 'pancake':r'pancakes?', 'nut':r'nuts?|almonds?|peanuts?|walnuts?', 'cracker':r'crackers?', 'bean':r'beans?|chili|chilli', 'fish':r'fish|salmon|cod|tilapia', 'pasta':r'pasta|noodles?|spaghetti', 'prepared main':r'frozen (?:meal|dinner)|lasagna|pizza|beef and broccoli|chicken and rice', 'yogurt':r'yogurt|yoghurt'}
+ALIASES={'fruit':r'apples?|oranges?|bananas?|berries|blueberries|strawberries|grapes|pears?|fruit', 'vegetable':r'vegetables?|broccoli|brocolli|carrots?|green beans|peas|spinach|cauliflower', 'egg':r'eggs?', 'hashbrown':r'hash\s*browns?', 'oat':r'oats?|oatmeal', 'waffle':r'waffles?', 'pancake':r'pancakes?', 'nut':r'nuts?|almonds?|peanuts?|walnuts?', 'cracker':r'crackers?', 'bean':r'beans?|chili|chilli', 'fish':r'fish|salmon|cod|tilapia', 'pasta':r'pasta|noodles?|spaghetti', 'prepared main':r'frozen (?:meal|dinner)|lasagna|pizza|beef and broccoli|chicken and rice', 'yogurt':r'yogurt|yoghurt'}
+
+ALIASES.update({'hot dog': r'hot dogs?', 'banana': r'bananas?', 'orange': r'oranges?', 'snack vegetable': r'carrots?|cucumbers?|celery', 'tortilla': r'tortillas?'})
+
+ALIASES.update({
+    'noodle': r'noodles?|ramen',
+    'short pasta': r'pasta|spaghetti|penne|macaroni|fusilli|rigatoni',
+    'breakfast sausage': r'breakfast sausages?',
+    'pasta': r'pasta|noodles?|ramen|spaghetti|penne|macaroni|fusilli|rigatoni',
+})

@@ -1,4 +1,5 @@
 import logging
+from app.agents.history import saved_mains
 from langchain_openai import OpenAIEmbeddings
 from app.agents.matching import bind
 
@@ -21,5 +22,14 @@ async def retrieve(db, stock):
     for r in rows:
         for ids in bind(r,stock):
             candidates.append({**{k:r[k] for k in ('id','category','title','appliance')},'inventory_ids':ids,'key':r['id']+':'+','.join(ids)})
-    # Round robin by template to preserve variety before bounding context.
+    history = await db.rows("""
+        SELECT plan FROM cp_plans
+        WHERE jsonb_path_exists(plan, '$.days[*].meals[*] ? (@.status == "draft")')
+        ORDER BY created_at DESC LIMIT 30
+    """)
+    saved = saved_mains((row['plan'] for row in history), candidates, stock)
+    for candidate in candidates:
+        if candidate['key'] in saved:
+            candidate['previous_recipe'] = saved[candidate['key']]
+    logging.getLogger(__name__).info('Matched %d previous mains for review', len(saved))
     return candidates,mode

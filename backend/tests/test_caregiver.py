@@ -7,7 +7,9 @@ def test_saved_and_new_week():
     recipe = dict(name='Scrambled eggs', source_id='eggs', status='draft',
                   appliance='Microwave', minutes=3, ingredients=['2 eggs'],
                   steps=['Cook eggs thoroughly.'], safety='Check for egg allergy.')
-    plan = dict(days=[dict(day=d, meals=[dict(recipe, slot=s) for s in SLOTS])
+    dinner = dict(recipe, name='Salmon', source_id='fish-veg', ingredients=['Salmon'],
+                  steps=['Cook thoroughly.'], safety='Check for bones.')
+    plan = dict(days=[dict(day=d, meals=[dict(dinner if s=='Dinner' else recipe, slot=s) for s in SLOTS])
                       for d in DAYS], groceries=['Milk', 'Grocery agent error'],
                 notes=['Retrieval: vector', '23 candidates'])
     original = deepcopy(plan)
@@ -32,3 +34,16 @@ def test_no_usable_meals():
         view = caregiver_plan(dict(days=days, groceries=['Milk']), 'key')
         assert view['status'] == 'failed'
         assert not view['days'] and not view['groceries']
+
+
+def test_saved_chicken_dishes_with_different_sides_do_not_share_a_day():
+    common = dict(status='draft', appliance='Microwave', minutes=10,
+                  steps=['Cook thoroughly.'], safety='Check temperature.')
+    lunch = dict(common, slot='Lunch', name='Rice bowl', ingredients=['1 serving — Chicken breast', 'Rice'])
+    dinner = dict(common, slot='Dinner', name='Strips and fries', ingredients=['2 — Frozen chicken strips', 'Fries'])
+    saved = dict(days=[dict(day='Monday', meals=[lunch, dinner])])
+    original = deepcopy(saved)
+    meals = caregiver_plan(saved, 'saved')['days'][0]['meals']
+    assert meals[2]['status'] == 'draft'
+    assert meals[4]['status'] == 'unplanned'
+    assert saved == original

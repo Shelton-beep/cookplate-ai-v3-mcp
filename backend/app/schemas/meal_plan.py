@@ -1,5 +1,5 @@
-from typing import Literal
-from pydantic import BaseModel, Field
+from typing import Literal, get_args
+from pydantic import BaseModel, Field, field_validator
 DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']
 SLOTS = ['Breakfast','Morning Snack','Lunch','Afternoon Snack','Dinner']
 Appliance = Literal['Air fryer','Microwave','Stovetop','No cook']
@@ -14,6 +14,18 @@ class DraftMeal(BaseModel):
     ingredients: list[Ingredient]
     steps: list[str]
     safety: str
+
+    @field_validator('appliance', mode='before')
+    @classmethod
+    def normalize_appliance(cls, value):
+        if isinstance(value, str):
+            label = ' '.join(value.casefold().replace('-', ' ').split())
+            for known in get_args(Appliance):
+                if label == known.casefold():
+                    return known
+        return value
+
+
 class DraftDay(BaseModel):
     meals: list[DraftMeal]
     groceries: list[str]

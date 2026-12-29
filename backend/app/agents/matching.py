@@ -3,6 +3,9 @@ from itertools import product, islice
 from app.data.catalog import ALIASES
 
 def matches(role, name):
+    # A prepared beef dish is not a standalone vegetable.
+    if role == 'vegetable' and re.search(r'\b(?:beef|chicken|pork|fish)\b', name, re.I):
+        return False
     return bool(re.search(r'\b(?:'+ALIASES.get(role,re.escape(role))+r')\b',name,re.I))
 
 def bind(template, stock):

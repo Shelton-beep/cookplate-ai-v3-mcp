@@ -1,38 +1,148 @@
-'use client';
-import {useState,useEffect,useRef} from 'react';
-import {ChefHat,Camera,Upload,CalendarDays,ShoppingBasket,Package,Plus,Trash2,Clock,ArrowRight,BookOpen,LayoutDashboard,Check,AlertCircle} from 'lucide-react';
-import {Button} from '@/components/ui/button';
-type Food={name:string;quantity:string};type Meal={slot:string;name:string;appliance:string;minutes:number;ingredients:string[];steps:string[];safety:string;status:'draft'|'unplanned'};type Plan={id?:string;days:{day:string;meals:Meal[]}[];groceries:string[];status:"complete"|"partial"|"failed"};
-const nav=[['Home',LayoutDashboard],['Scan',Camera],['Inventory',Package],['Meal plan',CalendarDays],['Groceries',ShoppingBasket]] as const;
-export default function Home(){const [tab,setTab]=useState('Home'),[foods,setFoods]=useState<Food[]>([]),[plan,setPlan]=useState<Plan|null>(null),[day,setDay]=useState(0),[recipe,setRecipe]=useState<Meal|null>(null),[files,setFiles]=useState<File[]>([]),[busy,setBusy]=useState(''),[error,setError]=useState(''),[servings,setServings]=useState(1),[restrictions,setRestrictions]=useState(''),[ready,setReady]=useState(false),[checked,setChecked]=useState<string[]>([]);const previousFoods=useRef<Food[]|null>(null);const picker=useRef<HTMLInputElement>(null);const camera=useRef<HTMLInputElement>(null);
-const generating=useRef(false);
-function showPlan(result:Plan|null){
-  setDay(0); setRecipe(null); setChecked([]);
-  if(result && (result.status==='failed'||!result.days.length)){
-    setPlan(null);
-    setError('No meals could be planned. Check available foods and try again. Arrange suitable meals and snacks in the meantime.');
-    return;
-  }
-  setPlan(result);
+"use client";
+import { useEffect, useState } from "react";
+import {
+  LayoutGrid,
+  CalendarDays,
+  ShoppingBasket,
+  Package,
+  ScanLine,
+  ChefHat,
+  LoaderCircle,
+  X,
+  AlertCircle,
+} from "lucide-react";
+import { useKitchen, type Kitchen } from "@/hooks/useKitchen";
+import { Overview } from "@/components/Overview";
+import { Scan, Inventory, Groceries } from "@/components/Lists";
+import { Week, RecipeDialog } from "@/components/Meals";
+import { PlanningProgress } from "@/components/PlanningProgress";
+import { Button } from "@/components/ui/button";
+
+const screens = {
+  Home: { title: "Kitchen overview", icon: LayoutGrid, view: Overview },
+  Inventory: { title: "Inventory", icon: Package, view: Inventory },
+  Scan: { title: "Scan food", icon: ScanLine, view: Scan },
+  "Meal plan": { title: "Weekly meal plan", icon: CalendarDays, view: Week },
+  Groceries: { title: "Groceries", icon: ShoppingBasket, view: Groceries },
+};
+function Header({ k }: { k: Kitchen }) {
+  return (
+    <header>
+      <div className="wrap top">
+        <button className="brand" onClick={() => k.go("Home")}>
+          <span>
+            <ChefHat size={24} />
+          </span>
+          CookPlate<em>AI</em>
+        </button>
+        <nav aria-label="Kitchen">
+          {(Object.keys(screens) as (keyof typeof screens)[]).map((tab) => {
+            const Icon = screens[tab].icon;
+            return (
+              <button
+                key={tab}
+                aria-current={tab === k.tab ? "page" : undefined}
+                onClick={() => k.go(tab)}
+              >
+                <Icon size={18} />
+                {tab}
+              </button>
+            );
+          })}
+        </nav>
+        <button className="quick" onClick={() => k.go("Scan")}>
+          <ScanLine size={17} />
+          Scan food
+        </button>
+      </div>
+    </header>
+  );
 }
-useEffect(()=>{async function load(){try{const [i,p]=await Promise.all([fetch('/api/inventory'),fetch('/api/plans/latest')]);if(!i.ok||!p.ok)throw Error('Could not load saved kitchen');const rows=await i.json();setFoods(rows.filter((x:Food&{available:boolean})=>x.available).map((x:Food)=>({name:x.name,quantity:x.quantity})));showPlan(await p.json());}catch{setError('Could not load your saved kitchen. Refresh to try again.')}finally{setReady(true)}}void load()},[]);
-async function saveInventory(){if(generating.current)return;generating.current=true;setBusy('Saving inventory…');setError('');try{const r=await fetch('/api/inventory',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({foods})});if(!r.ok)throw Error('Inventory save failed');setPlan(null)}catch{setError('Could not save your food list. Please try again.')}finally{generating.current=false;setBusy('')}}
-async function rate(liked:boolean){if(!plan?.id||!recipe)return;try{await call('feedback',JSON.stringify({plan_id:plan.id,meal_name:recipe.name,liked}),{'Content-Type':'application/json'});setError('');setRecipe(null)}catch{setError('Could not save your rating. Please try again.')}}
-useEffect(()=>{if(!ready)return;if(previousFoods.current!==null&&previousFoods.current!==foods){setPlan(null);setRecipe(null);setDay(0)}previousFoods.current=foods},[foods,ready]);
-async function call(path:string,body:BodyInit,headers?:HeadersInit){const r=await fetch('/api/'+path,{method:'POST',body,headers});if(!r.ok)throw r.status;return r.json()}
-async function scan(){setBusy('Identifying your food…');setError('');try{const f=new FormData();files.forEach(x=>f.append('files',x));const result=await call('scan',f);setFoods(old=>[...old,...result.foods]);setFiles([]);setTab('Inventory')}catch(e){setError(e===413?'Choose photos under 8 MB each.':'Could not read the photos. Try a clearer photo or enter foods manually.')}finally{setBusy('')}}
-async function generate(){if(generating.current)return;generating.current=true;setPlan(null);setRecipe(null);setBusy('Preparing your weekly meal plan…');setError('');try{const result=await call('plan',JSON.stringify({foods,servings,restrictions}),{'Content-Type':'application/json'});if(previousFoods.current!==foods){
-  setError('Your food list changed. Please create a new plan.'); return;
+function Notices({ k }: { k: Kitchen }) {
+  return (
+    <>
+      {k.phase && (
+        <PlanningProgress
+          phase={k.phase}
+          other={k.job?.matches === false}
+          reconnecting={k.reconnecting}
+        />
+      )}
+      {k.restoreError && (
+        <div role="alert" className="warning">
+          {k.restoreError}{" "}
+          <Button disabled={!!k.phase} onClick={() => k.reload((n) => n + 1)}>
+            Try again
+          </Button>
+        </div>
+      )}
+      {k.previousPlan && k.plan && (
+        <p className="warning" role="status">
+          Showing your previous plan. It may not reflect your latest
+          preferences.
+        </p>
+      )}
+      {k.error && !k.recipe && (
+        <div role="alert" className="warning bar">
+          <AlertCircle size={18} />
+          {k.error}
+          <button aria-label="Dismiss" onClick={() => k.setError("")}>
+            <X size={18} />
+          </button>
+        </div>
+      )}
+      {k.notice && (
+        <p className="notice" role="status">
+          {k.notice}
+        </p>
+      )}
+      {(k.loading || (k.busy && !k.phase)) && (
+        <div className="notice" role="status">
+          <LoaderCircle size={18} className="motion-safe:animate-spin" />
+          {k.loading ? "Loading your saved kitchen…" : k.busy}
+        </div>
+      )}
+    </>
+  );
 }
-showPlan(result);setTab('Meal plan')}catch(e){setError(e===409?'A plan is already in progress. Please wait.':e===422?'Check your available foods, servings and restrictions.':e===504?'Planning took too long. Please try again.':'Could not create a meal plan. Please try again.')}finally{generating.current=false;setBusy('')}}
-const panel='rounded-2xl border border-green-900/10 bg-white p-5 shadow-sm';const field='w-full rounded-xl border border-green-900/20 bg-white px-3 py-2.5 text-sm';
-return <div className="min-h-screen md:flex"><aside className="hidden w-64 shrink-0 border-r border-green-900/10 bg-white p-6 md:block"><div className="mb-12 flex items-center gap-3"><div className="rounded-xl bg-green-800 p-3 text-white"><ChefHat/></div><div className="font-bold text-xl">CookPlate<span className="text-green-700"> AI</span><p className="text-xs font-normal text-gray-500">Smarter meals. Better care.</p></div></div><nav className="space-y-2">{nav.map(([name,Icon])=><button key={name} onClick={()=>{setTab(name);setRecipe(null)}} className={`flex w-full items-center gap-3 rounded-xl p-3 text-left text-sm ${tab===name?'bg-green-100 font-bold text-green-900':'text-gray-600 hover:bg-gray-50'}`}><Icon size={20}/>{name}</button>)}</nav><p className="mt-16 text-xs text-gray-500">Caregiver workspace</p></aside><main className="mx-auto w-full max-w-6xl px-5 py-8 pb-28 md:px-10"><header className="mb-8 flex items-center justify-between"><div><p className="text-xs font-bold tracking-widest text-green-700 uppercase">Kitchen workspace</p><h1 className="mt-2 text-3xl font-bold tracking-tight">{tab==='Home'?'Your kitchen, simplified.':tab}</h1></div><ChefHat className="text-green-800 md:hidden"/></header>{error&&<div role="alert" className="mb-4 flex gap-2 rounded-xl bg-red-50 p-4 text-red-800"><AlertCircle/>{error}</div>}{busy&&<div role="status" className="mb-4 animate-pulse rounded-xl bg-green-100 p-4">{busy}</div>}
-{tab==='Home'&&<><section className="rounded-3xl bg-green-900 p-8 text-white md:p-12"><p className="mb-3 text-sm text-green-200">MEAL PLANNING MADE EASY</p><h2 className="max-w-xl text-4xl font-bold">Good food starts with what you have.</h2><p className="my-5 max-w-lg text-green-100">Scan your groceries and turn them into a week of simple, meal ideas.</p><Button className="bg-white text-green-900 hover:bg-green-100" onClick={()=>setTab('Scan')}><Camera size={18}/> Scan food <ArrowRight size={18}/></Button></section><div className="my-6 grid grid-cols-3 gap-3">{[['Food items',foods.length],['Days with meals',plan?.days.filter(d=>d.meals.some(m=>m.status==='draft')).length||0],['Planned meals',plan?.days.reduce((n,d)=>n+d.meals.filter(m=>m.status==='draft').length,0)||0]].map(([label,n])=><div className={panel} key={label}><p className="text-3xl font-bold">{n}</p><p className="text-sm text-gray-500">{label}</p></div>)}</div><div className={panel}><h2 className="text-xl font-bold">Ready to plan?</h2><p className="my-3 text-gray-600">Confirm your inventory, then create your weekly menu.</p><Button onClick={()=>setTab('Inventory')}>Open inventory <ArrowRight size={16}/></Button></div></>}
-{tab==='Scan'&&<section className={panel}><h2 className="text-xl font-bold">Add kitchen photos</h2><p className="my-3 text-gray-600">Photograph food packages, freezer contents or groceries. Avoid people and private information.</p><input ref={picker} type="file" accept="image/*" multiple hidden onChange={e=>setFiles(Array.from(e.target.files||[]))}/><input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={e=>setFiles(Array.from(e.target.files||[]))}/><div className="flex flex-wrap gap-3 rounded-2xl border-2 border-dashed border-green-900/20 p-8"><Button onClick={()=>camera.current?.click()}><Camera size={18}/> Take photo</Button><Button variant="outline" onClick={()=>picker.current?.click()}><Upload size={18}/> Upload photos</Button></div><p className="my-4 text-sm">{files.map(f=>f.name).join(', ')||'No photos selected'} · Maximum 6 images, 8 MB each</p><Button disabled={!files.length||files.length>6||!!busy} onClick={scan}>Identify foods</Button> <Button variant="outline" onClick={()=>setTab('Inventory')}>Enter manually</Button></section>}
-{tab==='Inventory'&&<div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]"><section className={panel}><h2 className="text-xl font-bold">Confirm available food</h2><p className="my-3 text-sm text-gray-500">Check the food names and confirm available foods. Quantities are optional and are not checked during planning. Remove anything out of stock.</p>{foods.map((f,i)=><div key={i} className="mb-2 flex gap-2"><input aria-label="Food name" className={field} value={f.name} onChange={e=>setFoods(a=>a.map((x,j)=>i===j?{...x,name:e.target.value}:x))}/><input aria-label="Quantity" className={field} value={f.quantity} onChange={e=>setFoods(a=>a.map((x,j)=>i===j?{...x,quantity:e.target.value}:x))}/><button aria-label="Remove food" onClick={()=>setFoods(a=>a.filter((_,j)=>i!==j))}><Trash2 size={18}/></button></div>)}<Button variant="outline" onClick={()=>setFoods(a=>[...a,{name:'',quantity:'unknown'}])}><Plus size={16}/> Add food</Button> <Button disabled={!ready||!!busy||foods.some(f=>!f.name.trim())} onClick={saveInventory}>Save inventory</Button></section><section className={panel}><h2 className="text-xl font-bold">Plan preferences</h2><label className="mt-4 block text-sm font-semibold">Servings per meal<input className={field} type="number" min={1} max={12} value={servings} onChange={e=>setServings(Number(e.target.value))}/></label><label className="mt-4 block text-sm font-semibold">Allergies & clinician-approved restrictions<textarea className={field} rows={4} value={restrictions} onChange={e=>setRestrictions(e.target.value)} placeholder="No personal identifiers"/></label><p className="my-4 text-sm text-gray-600">Prioritizes air fryer and microwave recipes. Review all meals before serving.</p><Button disabled={!ready||!!busy||!foods.length||foods.some(f=>!f.name.trim())||servings<1||servings>12} onClick={generate}><CalendarDays size={18}/> Generate 7-day plan</Button></section></div>}
-{tab==='Meal plan'&&(!plan?<div className={panel}>{!error&&'No plan yet. '}<Button onClick={()=>setTab('Inventory')}>Create plan</Button></div>:<><div className="mb-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-900"><p role="status" className="font-bold">{plan.status==='partial'?'Your plan is partly ready. Arrange alternatives for all open meals and snacks.':'Your weekly meal ideas are ready.'}</p>
-Review allergies, dietary needs and portions with the care team. Check supplies and follow safe cooking instructions before serving.</div><div className="mb-5 flex flex-wrap gap-2">{plan.days.map((d,i)=><Button key={d.day} variant={day===i?'default':'outline'} onClick={()=>{setDay(i);setRecipe(null)}}>{d.day.slice(0,3)}</Button>)}</div><div className="grid gap-4 md:grid-cols-3">{plan.days[day].meals.map(m=><section className={panel} key={m.slot}><p className="text-xs font-bold uppercase text-green-700">{m.slot}</p>{m.status==='unplanned'?<p className="mt-3 font-semibold text-amber-800">Alternative needed</p>:<>
-<h2 className="my-3 text-xl font-bold">{m.name}</h2>
-<p className="mb-4 flex items-center gap-2 text-sm text-gray-600"><Clock size={16}/>{m.minutes} min · {m.appliance}</p><Button variant="outline" onClick={()=>setRecipe(m)}><BookOpen size={16}/> View recipe</Button></>}</section>)}</div>{recipe&&<section className={panel+' mt-5'}><h2 className="text-2xl font-bold">{recipe.name}</h2><h3 className="mt-4 font-bold">Ingredients</h3><ul className="ml-5 list-disc">{recipe.ingredients.map((x,i)=><li key={i}>{x}</li>)}</ul><h3 className="mt-4 font-bold">Instructions</h3><ol className="ml-5 list-decimal space-y-2">{recipe.steps.map((x,i)=><li key={i}>{x}</li>)}</ol><p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm">Food safety: {recipe.safety}</p><div className="mt-3 flex gap-2"><Button variant="outline" onClick={()=>rate(true)}>Like recipe</Button><Button variant="outline" onClick={()=>rate(false)}>Dislike recipe</Button></div></section>}</>)}
-{tab==='Groceries'&&<section className={panel}><h2 className="mb-4 text-xl font-bold">Shopping list</h2><p className="mb-3 text-sm text-gray-600">Future purchases only. Add purchased food to inventory and regenerate.</p>{!plan?'Generate a meal plan first.':!plan.groceries.length?'No additional groceries suggested.':plan.groceries.map((x,i)=><label key={i} className="flex items-center gap-3 border-b border-gray-100 py-3"><input type="checkbox" checked={checked.includes(x)} onChange={e=>setChecked(a=>e.target.checked?[...a,x]:a.filter(v=>v!==x))}/><span className={checked.includes(x)?'line-through text-gray-500':''}>{x}</span>{checked.includes(x)&&<Check size={16}/>}</label>)}</section>}
-<footer className="mt-10 text-xs text-gray-500">CookPlate provides meal ideas, not medical advice. No patient records should be entered.</footer></main><nav className="fixed bottom-0 left-0 right-0 flex justify-around border-t border-gray-200 bg-white p-3 md:hidden">{nav.map(([name,Icon])=><button key={name} onClick={()=>{setTab(name);setRecipe(null)}} className={`flex flex-col items-center gap-1 text-xs ${tab===name?'font-bold text-green-800':'text-gray-500'}`}><Icon size={20}/>{name}</button>)}</nav></div>}
+export default function Home() {
+  const k = useKitchen();
+  const [date, setDate] = useState("");
+  useEffect(
+    () =>
+      setDate(
+        new Date().toLocaleDateString("en-US", {
+          weekday: "long",
+          month: "long",
+          day: "numeric",
+        }),
+      ),
+    [],
+  );
+  const { title, view: Screen } = screens[k.tab];
+  return (
+    <>
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
+      <Header k={k} />
+      <main className="wrap" id="main">
+        <div className="title">
+          <h1>{title}</h1>
+          <span>{date}</span>
+        </div>
+        <Notices k={k} />
+        {k.loading ? (
+          <div className="skeleton motion-safe:animate-pulse" />
+        ) : (
+          (k.ready || (k.plan && k.tab === "Meal plan")) && <Screen k={k} />
+        )}
+        <footer>
+          CookPlate provides meal ideas, not medical advice. Keep personal
+          health information out of your kitchen workspace.
+        </footer>
+      </main>
+      {k.recipe && <RecipeDialog meal={k.recipe} k={k} />}
+    </>
+  );
+}
