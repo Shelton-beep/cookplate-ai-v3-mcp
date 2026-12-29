@@ -14,7 +14,7 @@ def test_week_and_rotation():
 
 def test_stove_budget():
     r=dict(category='Main',appliance='Stovetop',name='a',key='a',template_id='a',inventory_ids=['a'])
-    assert sum(x is not None for _,items in schedule([r],[]) for _,x in items)==5
+    assert sum(x is not None for _,items in schedule([r,dict(r,name="b",key="b",inventory_ids=["b"])],[]) for _,x in items)==5
 
 
 def options(group, names):
@@ -24,7 +24,7 @@ def options(group, names):
 
 def test_swapping_lunch_and_dinner_is_not_variety():
     from collections import Counter
-    mains = options('Main', ['chicken and fries', 'chicken and rice', 'soup', 'fish'])
+    mains = options('Main', ['chicken and fries', 'beef and rice', 'soup', 'fish', 'tofu', 'beans'])
     snacks = options('Snack', ['banana', 'orange', 'yogurt', 'nuts'])
     week = schedule(mains + snacks, [])
     for first, second in [(1, 3), (2, 4)]:
@@ -80,11 +80,36 @@ def test_revision_reaches_unseen_templates(monkeypatch):
 def test_mixed_protein_blocks_either_source_even_with_different_products():
     from types import SimpleNamespace
     stock = {key: SimpleNamespace(name=name) for key, name in
-             [('a', 'Frozen chicken'), ('b', 'Eggs'), ('c', 'Chicken breast'),
-              ('d', 'Liquid egg whites'), ('e', 'Salmon')]}
+             [('a', 'Frozen chicken'), ('b', 'Tofu'), ('c', 'Chicken breast'),
+              ('d', 'Firm tofu'), ('e', 'Salmon')]}
     mains = options('Main', ['Rice bowl', 'Grilled strips', 'Scramble', 'Fish plate'])
     for meal, ids in zip(mains, [['a', 'b'], ['c'], ['d'], ['e']]):
         meal['inventory_ids'] = ids
     for other in mains[1:]:
-        for _, items in schedule([mains[0], other], [], stock):
-            assert sum(r is not None for _, r in items) == (2 if other is mains[3] else 1)
+        week = schedule([mains[0], other], [], stock)
+        limit = 2 if other is mains[3] else 1
+        assert [sum(bool(r) for _, r in items) for _, items in week] == [limit,0,limit,0,limit,0,limit]
+
+
+def test_full_week_reserves_stove_and_reuses_approved_mains_after_break():
+    mains = options('Main', ['Chicken with rice and peas', 'Beef and noodles',
+                            'Salmon with corn', 'Beans and potatoes'])
+    mains[1]['appliance'] = 'Stovetop'
+    breakfasts = options('Breakfast', ['Eggs with bacon', 'Oatmeal', 'Fruit bowl'])
+    breakfasts[0]['appliance'] = 'Stovetop'
+    week = schedule(mains + options('Snack', ['Banana', 'Orange']) + breakfasts, [])
+    assert sum(bool(r) for _, meals in week for _, r in meals) == 35
+    assert sum(r['appliance']=='Stovetop' for _, meals in week for _, r in meals) <= 5
+    pairs = [{r['name'] for _, r in meals[2::2]} for _, meals in week]
+    assert all(a.isdisjoint(b) for a,b in zip(pairs,pairs[1:]))
+    assert pairs[0] == pairs[2] == pairs[4] == pairs[6]
+
+
+def test_rotation_batch_reserves_room_for_a_second_day():
+    from app.agents.variety import rotation_batch
+    stock = [dict(id=n,name=n) for n in ('peas','noodles','corn','rice')]
+    approved = [dict(r,inventory_ids=[i]) for r,i in zip(
+        options('Main', ['Chicken with peas','Beef and noodles']), ['peas','noodles'])]
+    candidates = [dict(id=n,key=n,inventory_ids=[n],title=n) for n in ['peas','noodles','corn','rice']]
+    batch = rotation_batch(candidates, approved, stock, 2)
+    assert {r['key'] for r in batch} == {'corn','rice'}

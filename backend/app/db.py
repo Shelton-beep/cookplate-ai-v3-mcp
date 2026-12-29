@@ -40,12 +40,22 @@ def checked_pool(url, *, checkpoints=False):
     )
 
 
+ACCESS_SCHEMA = Path(__file__).with_name('access.sql').read_text()
+
+
 class DB:
-    async def open(self):
+    def __init__(self, space=None, pool=None):
+        self.space = space
+        self.pool = pool
+
+    async def open(self, *, bootstrap=True):
         self.pool = checked_pool(os.environ['DATABASE_URL'])
         await self.pool.open(wait=True)
+        if not bootstrap:
+            return
         async with self.pool.connection() as c:
             await c.execute(SCHEMA)
+            await c.execute(ACCESS_SCHEMA)
             from app.data.catalog import TEMPLATES
             for key,cat,title,roles,appliance in TEMPLATES:
                 await c.execute('INSERT INTO cp_recipes(id,category,title,roles,appliance) VALUES (%s,%s,%s,%s,%s) ON CONFLICT(id) DO NOTHING',(key,cat,title,Jsonb(roles),appliance))
@@ -56,19 +66,23 @@ class DB:
     async def execute(self,sql,args=()):
         async with self.pool.connection() as c: await c.execute(sql,args)
     async def inventory(self):
-        return await self.rows('SELECT id,name,quantity,available FROM cp_inventory ORDER BY name,id')
+        return await self.rows('SELECT id,name,quantity,available FROM cp_inventory WHERE space=%s ORDER BY name,id',(self.space,))
     async def replace_inventory(self,foods):
         import uuid
         async with self.pool.connection() as c:
-            await c.execute('SELECT pg_advisory_xact_lock(891234)')
-            await c.execute('UPDATE cp_inventory SET available=false')
+            await c.execute('SELECT id FROM cp_spaces WHERE id=%s FOR UPDATE',(self.space,))
+            previous = await (await c.execute('SELECT id,name FROM cp_inventory WHERE space=%s',
+                                              (self.space,))).fetchall()
+            known = {r['name'].strip().casefold(): r['id'] for r in previous}
+            await c.execute('UPDATE cp_inventory SET available=false WHERE space=%s',(self.space,))
             for f in foods:
-                key=str(uuid.uuid5(uuid.NAMESPACE_URL,'cookplate:'+f.name.strip().casefold()))
+                normalized=f.name.strip().casefold()
+                key=known.get(normalized) or str(uuid.uuid5(self.space, normalized))
                 available=f.quantity.strip().lower() not in {'0','none','out of stock','unavailable','empty'}
-                await c.execute('INSERT INTO cp_inventory VALUES (%s,%s,%s,%s) ON CONFLICT(id) DO UPDATE SET name=excluded.name,quantity=excluded.quantity,available=excluded.available',(key,f.name.strip(),f.quantity,available))
+                await c.execute('INSERT INTO cp_inventory(id,name,quantity,available,space) VALUES (%s,%s,%s,%s,%s) ON CONFLICT(id) DO UPDATE SET name=excluded.name,quantity=excluded.quantity,available=excluded.available WHERE cp_inventory.space=excluded.space',(key,f.name.strip(),f.quantity,available,self.space))
         return await self.inventory()
     async def memory(self):
-        return await self.rows('SELECT f.meal_name,f.liked FROM cp_feedback f JOIN cp_plans p ON p.id=f.plan_id ORDER BY p.created_at DESC LIMIT 200')
+        return await self.rows('SELECT f.meal_name,f.liked FROM cp_feedback f JOIN cp_plans p ON p.id=f.plan_id WHERE p.space=%s ORDER BY p.created_at DESC LIMIT 200',(self.space,))
     @retry_disconnect
     async def save(self,key,stock,plan):
-        await self.execute('INSERT INTO cp_plans(id,inventory,plan) VALUES (%s,%s,%s) ON CONFLICT(id) DO NOTHING',(key,Jsonb(stock),Jsonb(plan)))
+        await self.execute('INSERT INTO cp_plans(id,inventory,plan,space) VALUES (%s,%s,%s,%s) ON CONFLICT(id) DO NOTHING',(key,Jsonb(stock),Jsonb(plan),self.space))

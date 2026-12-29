@@ -3,8 +3,8 @@ import sys
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-async def kitchen_tool(name, arguments=None):
-    params = StdioServerParameters(command=sys.executable, args=['-m','app.mcp_server'])
+async def kitchen_tool(name, arguments=None, space=None):
+    params = StdioServerParameters(command=sys.executable, env={'CP_WORKSPACE':str(space)}, args=['-m','app.mcp_server'])
     async with stdio_client(params) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()

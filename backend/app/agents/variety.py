@@ -50,3 +50,37 @@ def prioritize_alternatives(options, approved, stock):
         return -sum(parts.isdisjoint(other) for other in reviewed)
 
     return sorted(options, key=priority)
+
+
+def rotation_batch(options, approved, stock, limit):
+    """Look for two compatible days before picking extra options for review.
+
+    Four mutually disjoint mains can alternate all week. Prefer sets needing
+    at most one stovetop recipe so the weekly stove limit remains feasible.
+    """
+    labels = {f['id']: f['name'] for f in stock}
+    reviewed = [r for r in approved if r['category'] == 'Main']
+    keys = {r['key'] for r in reviewed}
+    pool = reviewed + options
+    parts = {r['key']: main_components(
+        r.get('name') or r.get('title', ''), [labels[i] for i in r['inventory_ids']],
+        r.get('template_id') or r['id']) for r in pool}
+    pool.sort(key=lambda r: (r.get('appliance') == 'Stovetop', r['key'] not in keys,
+                             len(r['inventory_ids'])))
+    best, rank = [], ()
+    for first in pool:
+        chosen, used, stove = [], set(), 0
+        for row in [first, *pool]:
+            cost = int(row.get('appliance') == 'Stovetop')
+            if stove + cost > 1 or not used.isdisjoint(parts[row['key']]):
+                continue
+            stove += cost
+            used.update(parts[row['key']])
+            chosen.append(row)
+            if len(chosen) == 4:
+                break
+        score = (len(chosen), sum(r['key'] in keys for r in chosen), -stove)
+        if score > rank:
+            best, rank = chosen, score
+    priority = {r['key'] for r in best} - keys
+    return sorted(options, key=lambda r: r['key'] not in priority)[:limit]

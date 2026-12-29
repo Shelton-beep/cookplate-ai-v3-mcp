@@ -647,3 +647,131 @@ footer {
     padding-inline: 10px;
   }
 }
+
+.accountbar {
+  background: var(--ink);
+  color: white;
+  font-size: 14px;
+}
+.accountbar .wrap,
+.accountbar button,
+.member {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.accountbar button {
+  min-height: 44px;
+  font-weight: 600;
+  gap: 6px;
+}
+.accountbar button:hover {
+  text-decoration: underline;
+}
+.accountbar .wrap > :first-child {
+  margin-right: auto;
+}
+.accountbar select {
+  max-width: 100%;
+  background: var(--ink);
+  border: 0;
+  color: white;
+  padding: 10px 0;
+}
+.entry,
+.accountgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px;
+}
+.entry {
+  min-height: 96vh;
+  align-items: center;
+  max-width: 980px;
+  padding: 36px 0;
+}
+.entry > section:first-child {
+  background: #e0efe1;
+  overflow: hidden;
+  border-radius: 28px;
+  padding: 38px 36px 0;
+}
+.entry h1 {
+  margin: 34px 0 14px;
+  font-size: clamp(34px, 4vw, 51px);
+}
+.entryart {
+  height: 240px;
+  background: url(/harvest.svg) center center/contain no-repeat;
+  margin-top: 24px;
+}
+.entry hr {
+  margin: 15px auto;
+  border-color: var(--line);
+}
+.entry h2 {
+  margin-top: 22px;
+  font-size: 30px;
+}
+.entry form button,
+.account form button {
+  margin: 18px 0 8px;
+}
+.account select {
+  display: block;
+  background: white;
+  border: 1px solid #ccd8d0;
+  border-radius: 10px;
+  padding: 10px;
+  font-size: 16px;
+}
+.accountgrid {
+  align-items: start;
+  padding-bottom: 48px;
+}
+.account h3 {
+  font-weight: 700;
+  margin-top: 24px;
+}
+.account code {
+  font-size: 14px;
+}
+.member {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.member strong {
+  margin-right: auto;
+}
+@media (max-width: 780px) {
+  .entry,
+  .accountgrid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .entry {
+    min-height: 0;
+    padding-top: 14px;
+  }
+  .entry > section:first-child {
+    padding: 20px;
+  }
+  .entry h1 {
+    margin: 18px 0 10px;
+  }
+  .entryart {
+    display: none;
+  }
+  .accountbar .wrap {
+    gap: 8px;
+    font-size: 12px;
+  }
+  .accountbar select {
+    max-width: 44%;
+    font-size: 12px;
+  }
+  .account .title {
+    gap: 14px;
+  }
+}

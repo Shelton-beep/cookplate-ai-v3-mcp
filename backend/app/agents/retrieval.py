@@ -24,9 +24,9 @@ async def retrieve(db, stock):
             candidates.append({**{k:r[k] for k in ('id','category','title','appliance')},'inventory_ids':ids,'key':r['id']+':'+','.join(ids)})
     history = await db.rows("""
         SELECT plan FROM cp_plans
-        WHERE jsonb_path_exists(plan, '$.days[*].meals[*] ? (@.status == "draft")')
+        WHERE space=%s AND jsonb_path_exists(plan, '$.days[*].meals[*] ? (@.status == "draft")')
         ORDER BY created_at DESC LIMIT 30
-    """)
+    """,(db.space,))
     saved = saved_mains((row['plan'] for row in history), candidates, stock)
     for candidate in candidates:
         if candidate['key'] in saved:

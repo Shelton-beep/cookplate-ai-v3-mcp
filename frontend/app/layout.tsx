@@ -1,3 +1,4 @@
+export const dynamic='force-dynamic';
 import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/fraunces";
 import "./globals.css";

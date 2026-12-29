@@ -9,8 +9,15 @@ def test_saved_and_new_week():
                   steps=['Cook eggs thoroughly.'], safety='Check for egg allergy.')
     dinner = dict(recipe, name='Salmon', source_id='fish-veg', ingredients=['Salmon'],
                   steps=['Cook thoroughly.'], safety='Check for bones.')
-    plan = dict(days=[dict(day=d, meals=[dict(dinner if s=='Dinner' else recipe, slot=s) for s in SLOTS])
-                      for d in DAYS], groceries=['Milk', 'Grocery agent error'],
+    snack = dict(recipe, name='Apple', ingredients=['Apple'], source_id=None, steps=['Wash and slice.'])
+    days = []
+    for i, day in enumerate(DAYS):
+        mains = {'Lunch': dict(dinner, name='Tofu', ingredients=['Tofu'], source_id=None), 'Dinner': dinner}
+        if i % 2:
+            mains = {slot:dict(dinner, name=name, ingredients=[name], source_id=None)
+                     for slot, name in [('Lunch','Chicken'),('Dinner','Beans')]}
+        days.append(dict(day=day, meals=[dict(mains.get(slot, recipe if slot=='Breakfast' else snack), slot=slot) for slot in SLOTS]))
+    plan = dict(days=days, groceries=['Milk', 'Grocery agent error'],
                 notes=['Retrieval: vector', '23 candidates'])
     original = deepcopy(plan)
     view = caregiver_plan(plan, 'feedback-key')

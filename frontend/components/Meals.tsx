@@ -32,7 +32,7 @@ export function MealList({ k }: { k: Kitchen }) {
             <span className="mealtext">
               <small>{meal.slot}</small>
               <strong>
-                {meal.status === "draft" ? meal.name : "Alternative needed"}
+                {meal.status === "draft" ? meal.name : "Review food and replan"}
               </strong>
             </span>
           </>
@@ -51,9 +51,11 @@ export function MealList({ k }: { k: Kitchen }) {
             <ChevronRight size={18} />
           </button>
         ) : (
-          <div className="meal gapmeal" key={meal.slot}>
+          <button className="meal gapmeal" key={meal.slot}
+            disabled={!!k.busy} onClick={() => k.go("Inventory")}>
             {content}
-          </div>
+            <ChevronRight size={18} />
+          </button>
         );
       })}
     </>
@@ -103,7 +105,7 @@ export function Week({ k }: { k: Kitchen }) {
         </p>
         {k.plan.status === "partial" && (
           <p className="warning">
-            Arrange alternatives for all open meals and snacks.
+            No reviewed recipe fit the open slots. Check your food list and generate again, or arrange a suitable meal or snack.
           </p>
         )}
         <Button variant="outline" onClick={() => k.go("Inventory")}>
@@ -154,11 +156,11 @@ export function RecipeDialog({ meal, k }: { meal: Meal; k: Kitchen }) {
       </p>
       {k.error && <p role="alert">{k.error}</p>}
       <div className="actions">
-        <Button onClick={() => k.rate(true)}>
+        <Button disabled={k.readOnly} onClick={() => k.rate(true)}>
           <ThumbsUp size={16} />
           Like recipe
         </Button>
-        <Button variant="outline" onClick={() => k.rate(false)}>
+        <Button disabled={k.readOnly} variant="outline" onClick={() => k.rate(false)}>
           <ThumbsDown size={16} />
           Dislike recipe
         </Button>

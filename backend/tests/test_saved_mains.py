@@ -54,15 +54,17 @@ def test_beef_and_two_saved_mains_cover_week_without_same_day_duplicates():
                    ('Chicken and fries', ['chicken', 'fries'], 'Air fryer'),
                    ('Chicken rice bowl', ['chicken', 'rice', 'peas'], 'Microwave')]]
     chicken_only_pairs = schedule(recipes, [])
-    assert sum(r is not None for _, items in chicken_only_pairs for _, r in items) == 12
+    assert sum(r is not None for _, items in chicken_only_pairs for _, r in items) == 8
     for _, items in chicken_only_pairs:
         assert sum(bool(r and 'chicken' in r['inventory_ids']) for _, r in items) <= 1
     recipes.append(dict(name='Bean bowl', key='beans', category='Main', template_id='beans-rice',
                         inventory_ids=['beans', 'rice'], appliance='Microwave'))
+    recipes.append(dict(name='Salmon', key='salmon', category='Main', template_id='salmon',
+                        inventory_ids=['salmon'], appliance='Microwave'))
     for _, items in schedule(recipes, []):
         assert items[2][1]['name'] != items[4][1]['name']
     renamed = dict(recipes[0], name='Peas with beef', key='renamed')
     sparse = schedule([recipes[0], renamed], [])
     counts = [sum(r is not None for _, r in items) for _, items in sparse]
     assert max(counts) == 1
-    assert sum(counts) == 5
+    assert counts == [1, 0, 1, 0, 1, 0, 1]

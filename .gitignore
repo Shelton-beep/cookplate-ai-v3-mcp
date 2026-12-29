@@ -16,3 +16,5 @@ next-env.d.ts
 *.db
 *.sql
 .DS_Store
+
+!backend/app/access.sql

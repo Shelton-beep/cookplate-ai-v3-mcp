@@ -1,5 +1,6 @@
 """Private stdio MCP server. Never expose this single-kitchen prototype publicly."""
-import asyncio
+import asyncio, os
+from uuid import UUID
 from mcp.server.fastmcp import FastMCP
 from app.db import DB
 from app.agents.retrieval import retrieve
@@ -7,8 +8,8 @@ from app.agents.retrieval import retrieve
 mcp = FastMCP('CookPlate kitchen')
 
 async def with_db(fn):
-    db = DB()
-    await db.open()
+    db = DB(UUID(os.environ["CP_WORKSPACE"]))
+    await db.open(bootstrap=False)
     try:
         return await fn(db)
     finally:

@@ -27,7 +27,7 @@ export function Overview({ k }: { k: Kitchen }) {
             {k.plan
               ? count === meals.length
                 ? "All meals and snacks are planned. Review the menu before serving."
-                : `${count} of ${meals.length} meals and snacks planned. Arrange alternatives for the open spots.`
+                : `${count} of ${meals.length} meals and snacks planned. Review open spots before serving.`
               : "Start with what’s in your kitchen. Turn available food into seven days of meal ideas."}
           </p>
           <Button onClick={() => k.go(k.plan ? "Meal plan" : "Inventory")}>

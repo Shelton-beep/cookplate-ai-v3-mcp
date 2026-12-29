@@ -12,6 +12,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { useKitchen, type Kitchen } from "@/hooks/useKitchen";
+import { Access, type Space } from "@/components/Access";
 import { Overview } from "@/components/Overview";
 import { Scan, Inventory, Groceries } from "@/components/Lists";
 import { Week, RecipeDialog } from "@/components/Meals";
@@ -106,7 +107,10 @@ function Notices({ k }: { k: Kitchen }) {
   );
 }
 export default function Home() {
-  const k = useKitchen();
+  return <Access>{(space) => <KitchenScreen space={space} />}</Access>;
+}
+function KitchenScreen({ space }: { space: Space }) {
+  const k = useKitchen(space);
   const [date, setDate] = useState("");
   useEffect(
     () =>
@@ -132,10 +136,16 @@ export default function Home() {
           <span>{date}</span>
         </div>
         <Notices k={k} />
+        {k.readOnly && k.tab === "Scan" && (
+          <p className="notice">
+            Photo scanning is available to signed-in kitchen editors.
+          </p>
+        )}
         {k.loading ? (
           <div className="skeleton motion-safe:animate-pulse" />
         ) : (
-          (k.ready || (k.plan && k.tab === "Meal plan")) && <Screen k={k} />
+          (k.ready || (k.plan && k.tab === "Meal plan")) &&
+          !(k.readOnly && k.tab === "Scan") && <Screen k={k} />
         )}
         <footer>
           CookPlate provides meal ideas, not medical advice. Keep personal

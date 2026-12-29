@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from psycopg import OperationalError
 
 from app.agents.graph import after_review
-from app.services.caregiver import caregiver_plan
+from app.services.caregiver import caregiver_plan, prepare_plan
 
 log = logging.getLogger(__name__)
 
@@ -69,7 +69,7 @@ class PlanningJob:
         if not stock:
             raise HTTPException(422)
         self.update('search')
-        inputs = dict(deadline=deadline, stock=stock, servings=self.req.servings, restrictions=self.req.restrictions)
+        inputs = dict(workspace=str(state.db.space), deadline=deadline, stock=stock, servings=self.req.servings, restrictions=self.req.restrictions)
         config = {'configurable': {'thread_id': self.key}}
         candidates = []
         plan = None
@@ -89,6 +89,7 @@ class PlanningJob:
                     self.update('refine' if values['coverage_keys'] else 'groceries')
                 elif node == 'grocery_agent':
                     plan = values['plan']
+        plan = prepare_plan(plan)
         view = caregiver_plan(plan, self.key)
         if view['status'] != 'failed':
             self.update('save')

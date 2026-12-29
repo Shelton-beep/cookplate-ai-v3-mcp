@@ -1,19 +1,20 @@
+from app.schemas.text import CheckedText
 from typing import Literal, get_args
 from pydantic import BaseModel, Field, field_validator
 DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']
 SLOTS = ['Breakfast','Morning Snack','Lunch','Afternoon Snack','Dinner']
 Appliance = Literal['Air fryer','Microwave','Stovetop','No cook']
 class Ingredient(BaseModel):
-    inventory_id: str
-    amount: str
+    inventory_id: CheckedText
+    amount: CheckedText
 class DraftMeal(BaseModel):
-    slot: str
-    name: str
+    slot: CheckedText
+    name: CheckedText
     appliance: Appliance
     minutes: int = Field(ge=1,le=180)
     ingredients: list[Ingredient]
-    steps: list[str]
-    safety: str
+    steps: list[CheckedText]
+    safety: CheckedText
 
     @field_validator('appliance', mode='before')
     @classmethod
@@ -28,21 +29,21 @@ class DraftMeal(BaseModel):
 
 class DraftDay(BaseModel):
     meals: list[DraftMeal]
-    groceries: list[str]
+    groceries: list[CheckedText]
 class Meal(BaseModel):
-    slot: str
-    name: str
+    slot: CheckedText
+    name: CheckedText
     appliance: Appliance
     minutes: int
-    ingredients: list[str]
-    steps: list[str]
-    safety: str
+    ingredients: list[CheckedText]
+    steps: list[CheckedText]
+    safety: CheckedText
     status: Literal['draft','unplanned'] = 'draft'
-    source_id: str | None = None
+    source_id: CheckedText | None = None
 class Day(BaseModel):
-    day: str
+    day: CheckedText
     meals: list[Meal]
 class Plan(BaseModel):
     days: list[Day]
-    groceries: list[str]
-    notes: list[str]
+    groceries: list[CheckedText]
+    notes: list[CheckedText]
