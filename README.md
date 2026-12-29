@@ -10,6 +10,15 @@ An inventory-grounded, multi-agent meal planning research prototype for Adult Fa
 
 > **Important:** This is an unauthenticated, single-kitchen local prototype, not clinical software. Do not enter patient identifiers, medical records or protected health information (PHI). All meal plans require caregiver and appropriate clinical review before use. Never skip required meals because a slot is unplanned.
 
+## Using the caregiver workspace
+
+- **Home** shows the selected day’s menu, open meals, inventory count and shopping progress.
+- **Scan and Inventory** support camera uploads and manual entry. Search and page through items before confirming quantities, servings and restrictions.
+- **Meal plan** shows live progress during planning. Refreshing the page reconnects to the active job. Select a day and open a recipe to review ingredients, cooking steps and safety guidance.
+- **Groceries** lets you search and check off suggestions across pages. Checkmarks last for the current session. Add purchased food to Inventory before generating another plan.
+
+The planner uses 66 recipe templates and checks the assembled week for unused foods. It can request another review of overlooked ingredients. Some items may remain unused when preparation details are missing, dietary restrictions apply or meals cannot be paired. An open slot requires a caregiver to arrange an alternative.
+
 ## Contents
 
 - [Overview](#overview)
@@ -55,10 +64,10 @@ The system targets five daily slots: breakfast, morning snack, lunch, afternoon 
 | --- | --- |
 | Grocery recognition | Vision model; caregiver confirmation required |
 | Persistent inventory | Neon PostgreSQL; quantities optional, availability tracked |
-| Recipe grounding | 28 original culinary templates, semantic ranking and exact role binding |
+| Recipe grounding | 66 original culinary templates, semantic ranking and exact role binding |
 | Multi-agent workflow | LangGraph nodes with three concurrent category workers |
 | Structured generation | Pydantic schemas and LangChain structured outputs |
-| Review and correction | Deterministic checks, independent LLM review, up to two rounds |
+| Review and correction | Deterministic checks, independent LLM review, two regular rounds and one optional inventory pass |
 | Weekly scheduling | Greedy scoring for diversity, preferences and stovetop budget |
 | MCP | Private stdio server and client using the Python SDK |
 | Memory | Graph checkpoints, recipe embeddings, historical plans and ratings |
@@ -87,7 +96,9 @@ flowchart TD
       E --> D{Revision needed and budget left?}
       D -->|Yes| C
       D -->|No| O[Weekly optimizer]
-      O --> G[Grocery agent]
+      O --> I{Inventory coverage}
+      I -->|Target missing foods once| C
+      I -->|Finish| G[Grocery agent]
     end
     R --> MCP[MCP client / private stdio server]
     MCP --> DB
@@ -106,16 +117,18 @@ The three category workers are concurrent coroutines inside the recipe node, not
 | `recipe_agent` | Candidates, servings, restrictions, review feedback | Structured recipes from breakfast, snack and main-meal workers |
 | `review_agent` | Proposals and inventory | Accepted recipes, rejection feedback, revision count |
 | `weekly_optimizer` | Accepted recipes and ratings | Seven days of meal slots |
+| `inventory_coverage` | Scheduled ingredients and inventory | Unused foods and targeted recipe requests |
 | `grocery_agent` | Inventory, restrictions, scheduled meals | Future grocery suggestions |
 
 ### Execution and review
 
 - A unique plan ID is used as the LangGraph thread ID.
 - Retrieval loads recipe candidates and preference memory concurrently through MCP.
-- Each category worker receives up to 12 candidates, prioritizing distinct templates before alternate bindings.
+- Each category worker receives up to 12 candidates per regular round. Batch selection favors foods not already covered. The chef is asked to return a recipe or a skip code per candidate. Missing answers are recorded as unreported, separately from explicit skips and provider failures.
+- After scheduling, the coverage agent compares scheduled ingredient IDs against available inventory. With time remaining, one extra pass requests up to six targeted candidates per category. All new recipes pass the same validators and independent review. The previous schedule wins unless the revision fills more slots or covers more items at equal slot count. Explicit chef skips are excluded from retries. Coverage is a preference, not a guarantee that every product can be safely used.
 - Deterministic checks enforce candidate identity, exact ingredient-ID sets, nonempty amounts, expected category and existing meal/dietary validators.
 - An independent LLM reviewer evaluates candidates in batches of up to eight. Missing or negative verdicts do not qualify a candidate for scheduling.
-- Accepted candidates survive revision. The graph may perform a second generation/review round if feedback exists or a category has fewer than three accepted candidates.
+- Accepted candidates survive revision. The graph may perform a second generation/review round when a category has fewer distinct approved names than weekly slots and unused or rejected candidates remain. Previously unseen candidates take priority.
 - The optimizer schedules accepted candidates only; missing slots remain explicit.
 - The grocery agent cannot modify the scheduled recipes.
 
@@ -126,7 +139,9 @@ stateDiagram-v2
     Generate --> ValidateAndReview
     ValidateAndReview --> Generate: feedback / insufficient candidates; round budget left
     ValidateAndReview --> Schedule: revision complete
-    Schedule --> Groceries
+    Schedule --> Coverage
+    Coverage --> Generate: one optional targeted pass
+    Coverage --> Groceries: done
     Groceries --> [*]
 ```
 
@@ -180,7 +195,9 @@ This is preference adaptation, not model retraining. Historical plans are stored
 
 ## Weekly scheduling
 
-The deterministic scheduler fills the five slots for each day using category-compatible reviewed recipes. Its lexicographic scoring prioritizes avoiding disliked names, same-day recipe reuse, consecutive-slot ingredient overlap of at least 65%, template repetition, recipe repetition and frequent ingredient reuse. A stable recipe key breaks ties. The weekly stovetop cap is five meals.
+Retrieval checks up to 30 recent saved plans for draft mains matching a current template and the exact available ingredient names. Matching recipes are rebound to current inventory and must pass validation and independent review for the requested servings and dietary restrictions before scheduling.
+
+The scheduler selects breakfast and jointly chooses each day's snack and main pairs. It prioritizes coverage and caregiver preferences, avoids within-day duplicates, balances meal use and tracks unordered pairs across the week. Swapping lunch and dinner does not count as a new pairing. It also considers yesterday's meals, template and ingredient use, and slot rotation. Before scheduling, lunch and dinner pairs are checked for shared inventory foods, recognized proteins, dish names and common sides such as potatoes, rice or peas. The second recipe round prioritizes complementary mains. Snack selection prefers different ingredients from breakfast and the other snack when available. Protein matching uses ingredient names, meal names and catalog roles. If a saved dinner conflicts with lunch, the displayed dinner needs an alternative. The weekly stovetop cap is five meals. Limited approved choices can still require repeats.
 
 This is a greedy heuristic, not a global constraint solver. It does not guarantee five unique breakfasts, nutritional balance, adequate inventory quantities or all 35 slots. Repetition is permitted when the candidate pool is small. Lunch and dinner share the main-meal pool; both snacks share the snack pool.
 
@@ -244,13 +261,18 @@ Inventory IDs are deterministic UUIDs derived from normalized food names. Invent
 
 ### 1. Open the project
 
-Extract the supplied V3 archive or open the repository root. Keep previous versions as backups. Existing V2 browser inventory is not automatically migrated.
+```bash
+git clone https://github.com/Shelton-beep/cookplate-ai-v3-mcp.git
+cd cookplate-ai-v3-mcp
+```
+
+For an existing checkout, keep your current environment file and restart the backend after updating. Startup adds missing recipe templates without replacing existing ones.
 
 ### 2. Configure the backend
 
 ```bash
 cd backend
-cp .env.example .env
+cp -n .env.example .env
 ```
 
 Edit `backend/.env`:
@@ -285,7 +307,7 @@ In a separate terminal from the repository root:
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev -- --hostname 127.0.0.1
 ```
 
@@ -305,7 +327,9 @@ Base URL: `http://127.0.0.1:8000`. JSON requests use `Content-Type: application/
 | POST | `/scan` | Multipart `files` (1–6 images, max 8 MiB each) |
 | GET | `/inventory` | All persisted inventory rows, including unavailable items |
 | PUT | `/inventory` | Replace available inventory with submitted food list (max 100) |
-| POST | `/plan` | Replace inventory from request and execute planning graph |
+| POST | `/plan` | Run once or join an identical active request. Add `?background=true` for a 202 response with job and matches fields. Different input during an active run returns 202 with matches=false and is not queued. |
+| GET | `/plan/status` | Discover active work. Add `?job=…` to retrieve the latest snapshot, including the final result until the next run. |
+| GET | `/plan/events?job=…` | Server-sent snapshots of planning stages, followed by the final caregiver view or a failure code. |
 | GET | `/plans/latest` | Latest plan matching available inventory, or `null` |
 | POST | `/feedback` | Upsert a like/dislike for an existing draft meal |
 
@@ -335,7 +359,7 @@ curl -X POST http://127.0.0.1:8000/feedback \
   -d '{"plan_id":"REPLACE_WITH_PLAN_ID","meal_name":"REPLACE_WITH_EXACT_DRAFT_MEAL_NAME","liked":true}'
 ```
 
-Common errors: 400 invalid scan; 404 unknown feedback meal; 409 planning already in progress; 413 oversized image; 422 invalid input or no available stock; 502 planning/provider failure; 504 planning deadline exceeded. The frontend proxy can return 503 if the backend is unreachable or times out.
+Common errors: 400 invalid scan; 404 unknown feedback meal; 423 inventory locked during planning; 413 oversized image; 422 invalid input or no available stock; 502 planning/provider failure; 504 planning deadline exceeded. The frontend proxy can return 503 if the backend is unreachable or times out.
 
 ## Repository structure
 
@@ -344,6 +368,10 @@ backend/
 ├── app/
 │   ├── agents/
 │   │   ├── graph.py          # orchestration, workers and review
+│   │   ├── coverage.py       # batch selection and weekly inventory review
+│   │   ├── history.py        # saved recipes matched to current stock
+│   │   ├── proteins.py       # protein-source recognition
+│   │   ├── variety.py        # lunch and dinner compatibility
 │   │   ├── matching.py       # role-to-inventory binding
 │   │   ├── retrieval.py      # embeddings and ranking
 │   │   └── scheduler.py      # deterministic weekly scheduling
@@ -364,7 +392,9 @@ frontend/
 │   ├── api/[...path]/route.ts # allowlisted backend proxy
 │   ├── page.tsx              # caregiver workspace
 │   └── layout.tsx
-├── components/ui/
+├── components/              # reusable screens, pagination and progress
+├── hooks/useKitchen.ts      # kitchen state, live events and reconnects
+├── public/harvest.svg       # dashboard illustration
 └── package.json
 README.md
 ```
@@ -385,7 +415,9 @@ cd ../frontend
 npm run build
 ```
 
-The original V3 build reported 15 isolated unit tests passing and successful Python compilation. Full dependency installation was unavailable in that build environment. Live Neon connectivity, MCP handshake, end-to-end OpenAI generation and the production Next.js build remain unverified. The README update does not constitute a new test run.
+[CookPlate CI](https://github.com/Shelton-beep/cookplate-ai-v3-mcp/actions/workflows/ci.yml) runs on pull requests to `main`, pushes to `main` and manual dispatch. It runs pytest with Python 3.12 and the production Next.js build with Node.js 24. Both jobs use committed lockfiles.
+
+The suite covers inventory matching, recipe validation, approval, daily variety, unused foods, reconnects and saved plans. The automated checks use simulated providers and database responses. Live model generation and Neon connectivity require separate integration checks with a test kitchen.
 
 ### Recommended integration checks
 
@@ -413,14 +445,14 @@ Track inventory-grounding accuracy, inappropriate meal-category rate, reviewer r
 | `403` from OpenAI | Check API project model access and billing configuration |
 | MCP tool failure | Start from `backend/`, verify `uv sync`, inspect backend logs and subprocess import errors |
 | Embedding fallback | Check embedding model access; catalog matching can still operate |
-| `409` | Wait for the current plan request; do not repeatedly submit |
+| `423` | Save inventory edits after the active plan finishes. |
 | `502` / `504` | Inspect backend logs; provider or graph deadline may have failed |
 | No meals in a category | Check catalog coverage, inventory role aliases, restrictions and review failures |
 | Repeated meals | Candidate pool may be small; expand appropriate catalog coverage |
 | Frontend cannot connect | Verify both local servers, ports and `BACKEND_URL` |
 | Old inventory missing | V2 local browser data requires manual re-entry |
 
-The chat model timeout is 85 seconds with no SDK retries configured; graph-level structured calls have a 100-second limit. The planning endpoint has a 480-second global deadline and the proxy a 500-second timeout. These are upper bounds, not expected latency. The API uses an in-process generation lock, not distributed job coordination. The frontend also guards submissions.
+The chat model timeout is 85 seconds with no SDK retries configured; graph-level structured calls have a 100-second limit. The planning endpoint has a 480-second global deadline and the proxy a 500-second timeout. These are upper bounds, not expected latency. Use a single API worker. The active job lives in memory and survives browser disconnects, but a backend restart interrupts it. The page reconnects after refresh and falls back to polling if streaming stalls.
 
 ## Security and limitations
 
@@ -430,7 +462,7 @@ The chat model timeout is 85 seconds with no SDK retries configured; graph-level
 - Prompt instructions and keyword checks are imperfect defenses against prompt injection, ambiguous food names and invented free-text ingredients.
 - No verified nutrient database, macro calculation, allergy certification, texture validation or clinical approval workflow exists. The LLM reviewer is fallible.
 - Package directions, actual stock, safe temperatures, portion sizes and individual dietary requirements must be verified by caregivers and the care team.
-- The 28 templates are not a comprehensive recipe corpus. Role aliases can match ambiguous products, and template appliance hints are not authoritative manufacturer instructions.
+- The 66 templates are not a comprehensive recipe corpus. Role aliases can match ambiguous products, and template appliance hints are not authoritative manufacturer instructions.
 - No durable job queue, automatic checkpoint resume, production migration strategy, audit policy, retention/deletion workflow or distributed lock is implemented.
 - No license file is included in the supplied source; select an appropriate license before public distribution.
 
